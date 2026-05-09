@@ -1,0 +1,243 @@
+package com.example.aiparamcad.layer3.modeling.booleans.intersection;
+
+import com.example.aiparamcad.layer3.modeling.geometry.surface.*;
+import com.example.aiparamcad.layer3.modeling.math.Vec3;
+import com.example.aiparamcad.layer3.modeling.topology.*;
+
+import java.util.*;
+
+/**
+ * 球面-圆环面求交器。
+ * 在圆环面 UV 网格上采样，通过球面有向距离找种子点，然后沿交线方向推进追踪。
+ * 交线方向 = torus.normal(u,v) x sphere.normal(point)。
+ */
+public class SphereTorusIntersector implements Intersector {
+
+    private static final double EPS = 1e-7;
+    private static final int GRID_SAMPLES = 64;
+    private static final double STEP = 0.03;
+    private static final int MAX_MARCH_POINTS = 2000;
+
+    @Override
+    public List<IntersectionCurve> intersect(Face faceA, Face faceB) {
+        ToroidalSurface torus;
+        SphereSurface sphere;
+
+        if (faceA.surface instanceof ToroidalSurface && faceB.surface instanceof SphereSurface) {
+            torus = (ToroidalSurface) faceA.surface;
+            sphere = (SphereSurface) faceB.surface;
+        } else if (faceA.surface instanceof SphereSurface && faceB.surface instanceof ToroidalSurface) {
+            torus = (ToroidalSurface) faceB.surface;
+            sphere = (SphereSurface) faceA.surface;
+        } else {
+            return Collections.emptyList();
+        }
+
+        return computeIntersection(torus, sphere);
+    }
+
+    private List<IntersectionCurve> computeIntersection(ToroidalSurface torus, SphereSurface sphere) {
+        List<double[]> seedUVs = findSeeds(torus, sphere);
+        if (seedUVs.isEmpty()) return Collections.emptyList();
+
+        Set<String> visited = new HashSet<>();
+        List<List<Vec3>> branches = new ArrayList<>();
+
+        for (double[] seedUV : seedUVs) {
+            double u = seedUV[0];
+            double v = seedUV[1];
+            Vec3 seedPt = torus.pointAt(u, v);
+
+            // 投影到球面上
+            double[] spUV = sphere.toParams(seedPt);
+            Vec3 ptOnSphere = sphere.pointAt(spUV[0], spUV[1]);
+            seedPt = seedPt.add(ptOnSphere).mul(0.5);
+
+            String key = snapKey(seedPt);
+            if (visited.contains(key)) continue;
+
+            List<Vec3> curve = marchFromSeed(torus, sphere, u, v, visited);
+            if (curve.size() >= 2) {
+                branches.add(curve);
+            }
+        }
+
+        return buildResult(branches, torus, sphere);
+    }
+
+    /**
+     * 在圆环面 UV 网格上通过球面有向距离找种子点。
+     */
+    private List<double[]> findSeeds(ToroidalSurface torus, SphereSurface sphere) {
+        List<double[]> seeds = new ArrayList<>();
+        int nU = GRID_SAMPLES, nV = GRID_SAMPLES;
+        double uMin = torus.getUMin(), uMax = torus.getUMax();
+        double vMin = torus.getVMin(), vMax = torus.getVMax();
+        double du = (uMax - uMin) / nU;
+        double dv = (vMax - vMin) / nV;
+
+        // 预计算有向距离网格
+        double[][] sdf = new double[nU + 1][nV + 1];
+        for (int i = 0; i <= nU; i++) {
+            double u = uMin + i * du;
+            for (int j = 0; j <= nV; j++) {
+                double v = vMin + j * dv;
+                Vec3 pt = torus.pointAt(u, v);
+                sdf[i][j] = signedDistToSphere(pt, sphere);
+            }
+        }
+
+        // 扫描相邻单元的符号变化
+        for (int i = 0; i < nU; i++) {
+            for (int j = 0; j < nV; j++) {
+                double d00 = sdf[i][j];
+                double d10 = sdf[i + 1][j];
+                double d01 = sdf[i][j + 1];
+                double d11 = sdf[i + 1][j + 1];
+
+                // 检查水平边 (u方向)
+                if (d00 * d10 < 0 && Math.abs(d00 - d10) < 10.0) {
+                    double t = d00 / (d00 - d10);
+                    double u = uMin + (i + t) * du;
+                    double v = vMin + j * dv;
+                    seeds.add(new double[]{u, v});
+                }
+                // 检查垂直边 (v方向)
+                if (d00 * d01 < 0 && Math.abs(d00 - d01) < 10.0) {
+                    double t = d00 / (d00 - d01);
+                    double u = uMin + i * du;
+                    double v = vMin + (j + t) * dv;
+                    seeds.add(new double[]{u, v});
+                }
+            }
+        }
+
+        return seeds;
+    }
+
+    /**
+     * 点对球面的有向距离：distanceTo(center) - radius。
+     * 负值表示在球内，正值表示在球外。
+     */
+    private double signedDistToSphere(Vec3 pt, SphereSurface sphere) {
+        return pt.distanceTo(sphere.center) - sphere.radius;
+    }
+
+    /**
+     * 从种子点出发，沿交线双向推进。
+     */
+    private List<Vec3> marchFromSeed(ToroidalSurface torus, SphereSurface sphere,
+                                      double startU, double startV, Set<String> visited) {
+        Vec3 seed = torus.pointAt(startU, startV);
+        double[] spUV = sphere.toParams(seed);
+        Vec3 seedOnSphere = sphere.pointAt(spUV[0], spUV[1]);
+        seed = seed.add(seedOnSphere).mul(0.5);
+
+        List<Vec3> forward = marchDirection(torus, sphere, seed, startU, startV, true, visited);
+        List<Vec3> backward = marchDirection(torus, sphere, seed, startU, startV, false, visited);
+
+        List<Vec3> curve = new ArrayList<>();
+        for (int i = backward.size() - 1; i >= 0; i--) curve.add(backward.get(i));
+        curve.add(seed);
+        curve.addAll(forward);
+        return curve;
+    }
+
+    /**
+     * 沿一个方向推进。
+     */
+    private List<Vec3> marchDirection(ToroidalSurface torus, SphereSurface sphere,
+                                       Vec3 startPt, double startU, double startV,
+                                       boolean forward, Set<String> visited) {
+        List<Vec3> points = new ArrayList<>();
+        Vec3 current = startPt;
+        double curU = startU;
+        double curV = startV;
+
+        for (int iter = 0; iter < MAX_MARCH_POINTS; iter++) {
+            visited.add(snapKey(current));
+
+            // 球面参数
+            double[] spUV = sphere.toParams(current);
+            if (!sphere.isParamInDomain(spUV[0], spUV[1])) break;
+
+            // 法向量与推进方向
+            Vec3 nTorus = torus.normalAt(curU, curV);
+            Vec3 nSphere = sphere.normalAt(spUV[0], spUV[1]);
+            Vec3 tangent = nTorus.cross(nSphere);
+            double tanLen = tangent.length();
+            if (tanLen < 1e-10) break;
+            tangent = tangent.normalize();
+            if (!forward) tangent = tangent.negate();
+
+            // 沿切线步进
+            Vec3 next = current.add(tangent.mul(STEP));
+
+            // 投影回圆环面
+            double[] torusUV = torus.toParams(next);
+            if (!torus.isParamInDomain(torusUV[0], torusUV[1])) break;
+            Vec3 ptOnTorus = torus.pointAt(torusUV[0], torusUV[1]);
+
+            // 投影回球面
+            spUV = sphere.toParams(next);
+            if (!sphere.isParamInDomain(spUV[0], spUV[1])) break;
+            Vec3 ptOnSphere = sphere.pointAt(spUV[0], spUV[1]);
+
+            // 取中点
+            next = ptOnTorus.add(ptOnSphere).mul(0.5);
+
+            String key = snapKey(next);
+            if (visited.contains(key)) break;
+
+            points.add(next);
+            current = next;
+            curU = torusUV[0];
+            curV = torusUV[1];
+        }
+        return points;
+    }
+
+    private String snapKey(Vec3 p) {
+        double grid = 1e-4;
+        long x = Math.round(p.x / grid);
+        long y = Math.round(p.y / grid);
+        long z = Math.round(p.z / grid);
+        return x + "," + y + "," + z;
+    }
+
+    private List<IntersectionCurve> buildResult(List<List<Vec3>> branches,
+                                                 ToroidalSurface torus, SphereSurface sphere) {
+        List<IntersectionCurve> result = new ArrayList<>();
+        for (List<Vec3> branch : branches) {
+            if (branch.size() < 2) continue;
+
+            List<Vec3> polyline = simplifyPolyline(branch);
+            List<double[]> uvTorus = new ArrayList<>();
+            List<double[]> uvSphere = new ArrayList<>();
+
+            for (Vec3 p : polyline) {
+                double[] tu = torus.toParams(p);
+                double[] su = sphere.toParams(p);
+                uvTorus.add(new double[]{tu[0], tu[1]});
+                uvSphere.add(new double[]{su[0], su[1]});
+            }
+
+            result.add(new IntersectionCurve(polyline,
+                    new Pcurve2D(uvTorus), new Pcurve2D(uvSphere), null, null, null));
+        }
+        return result;
+    }
+
+    private List<Vec3> simplifyPolyline(List<Vec3> pts) {
+        if (pts.size() <= 128) return pts;
+        int step = pts.size() / 128;
+        List<Vec3> result = new ArrayList<>();
+        for (int i = 0; i < pts.size(); i += Math.max(1, step)) {
+            result.add(pts.get(i));
+        }
+        if (result.get(result.size() - 1) != pts.get(pts.size() - 1)) {
+            result.add(pts.get(pts.size() - 1));
+        }
+        return result;
+    }
+}

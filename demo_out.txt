@@ -1,0 +1,6 @@
+领域: BEAM  材料: null
+载荷: force=2.5
+约束: maxLength=500.0
+[1] 矩形截面悬臂梁 (AISI 1020 Steel, box, 3 vars)
+[2] 工字钢悬臂梁 (AISI 1020 Steel, iBeam, 5 vars)
+[3] 铝合金矩形悬臂梁 (AL 6061-T6, box, 3 vars)

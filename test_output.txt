@@ -1,0 +1,4 @@
+领域: BEAM  材料: null
+载荷: force=2.5
+约束: maxLength=500.0
+[1] 规则引擎方案 (AISI 1020 Steel, box, 3 vars)

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI-ParamCAD Workbench</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <nav class="global-nav" aria-label="Global">
+      <div class="nav-inner">
+        <span class="apple-mark">AI-ParamCAD</span>
+        <span>Workbench</span>
+        <span>Design</span>
+        <span>Simulation</span>
+        <span>Export</span>
+      </div>
+    </nav>
+
+    <nav class="sub-nav" aria-label="Workbench">
+      <div class="sub-nav-inner">
+        <div class="brand">
+          <h1>AI-ParamCAD Workbench</h1>
+          <span>AI-driven parametric CAD</span>
+        </div>
+        <a id="downloadLink" class="download disabled" href="#" aria-disabled="true">STEP</a>
+      </div>
+    </nav>
+
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="panel-heading">
+          <h2>Design brief</h2>
+          <p>Describe the part, loads, material, and constraints.</p>
+        </div>
+
+        <form id="designForm" class="prompt-form">
+          <label for="requirement">机械设计需求</label>
+          <textarea id="requirement" name="requirement" rows="8">设计一个长 500mm、承受 1000N 力、安全系数大于 2.5 的悬臂梁</textarea>
+          <div class="form-row">
+            <label class="checkline">
+              <input id="runFea" type="checkbox" />
+              <span>启用 FEA</span>
+            </label>
+            <button id="runButton" type="submit">生成</button>
+          </div>
+        </form>
+
+        <div class="quick-prompts">
+          <button type="button" data-prompt="设计一个长 500mm、承受 1000N 力、安全系数大于 2.5 的悬臂梁">悬臂梁</button>
+          <button type="button" data-prompt="设计一个内径 200mm、壁厚 5mm、长 800mm 的压力容器">压力容器</button>
+          <button type="button" data-prompt="设计一个直径 30mm、长 300mm、材料 40Cr 的传动轴">传动轴</button>
+        </div>
+      </aside>
+
+      <main class="viewport-panel">
+        <header class="topbar">
+          <div>
+            <span class="status-dot" id="statusDot"></span>
+            <span id="statusText">待命</span>
+          </div>
+          <span>3D Preview</span>
+        </header>
+        <div id="viewer" class="viewer"></div>
+        <div class="stage-strip" id="stageStrip">
+          <span class="active">输入</span>
+          <span>AI</span>
+          <span>优化</span>
+          <span>建模</span>
+          <span>导出</span>
+        </div>
+      </main>
+
+      <aside class="inspector">
+        <section>
+          <h2>Proposal</h2>
+          <div class="result-title" id="resultTitle">未生成</div>
+          <dl class="metrics">
+            <div><dt>领域</dt><dd id="domain">-</dd></div>
+            <div><dt>几何</dt><dd id="geometryType">-</dd></div>
+            <div><dt>材料</dt><dd id="material">-</dd></div>
+            <div><dt>评分</dt><dd id="score">-</dd></div>
+            <div><dt>迭代</dt><dd id="iterations">-</dd></div>
+            <div><dt>安全系数</dt><dd id="safetyFactor">-</dd></div>
+          </dl>
+        </section>
+
+        <section>
+          <h2>Parameters</h2>
+          <div id="paramList" class="param-list">
+            <div class="empty">等待生成</div>
+          </div>
+        </section>
+
+        <section>
+          <h2>Pipeline log</h2>
+          <div id="log" class="log">
+            <div>Workbench ready.</div>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+      }
+    </script>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

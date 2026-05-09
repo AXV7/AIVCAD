@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  AI-ParamCAD 多 AI 供应商配置
+  填写 api-key 并设置 enabled="true" 即可启用对应后端
+  支持: DeepSeek / OpenAI / 本地模型等任何 OpenAI 兼容服务
+-->
+<ai-config>
+    <providers>
+        <!-- ── DeepSeek ── -->
+        <provider name="deepseek" enabled="false">
+            <api-key>your-deepseek-api-key</api-key>
+            <base-url>https://api.deepseek.com</base-url>
+            <model>deepseek-chat</model>
+        </provider>
+
+        <!-- ── OpenAI ── -->
+        <provider name="openai" enabled="false">
+            <api-key>your-openai-api-key</api-key>
+            <base-url>https://api.openai.com</base-url>
+            <model>gpt-4o</model>
+        </provider>
+
+        <!-- ── 本地 / 兼容 OpenAI 的私有部署 ── -->
+        <provider name="local" enabled="false">
+            <api-key>not-needed</api-key>
+            <base-url>http://localhost:11434/v1</base-url>
+            <model>qwen2.5:7b</model>
+        </provider>
+    </providers>
+
+    <!-- 全局默认值 -->
+    <defaults>
+        <!-- 优先使用的 AI 供应商，对应上面某个 provider 的 name -->
+        <provider>deepseek</provider>
+        <!-- 生成温度 (0.0-1.0，越低越确定) -->
+        <temperature>0.3</temperature>
+        <!-- 最大输出 token 数 -->
+        <maxTokens>2000</maxTokens>
+    </defaults>
+</ai-config>
